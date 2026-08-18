@@ -1,4 +1,4 @@
-# OrbitVision: Multi-Domain 6-DoF Pose Estimation Using Deep Neural Networks
+# OrbitVision: Multi-Domain 6-DoF Space Object Pose Estimation Using Deep Neural Networks
 
 SpacePose-AI is a deep-learning-based computer vision project for estimating the **6-DoF pose** of a space-related object from a single RGB image. The system predicts both the **3D translation** and **3D orientation** of the target object and is trained across multiple visual domains to improve robustness to domain variation.
 
