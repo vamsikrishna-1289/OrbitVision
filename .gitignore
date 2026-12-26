@@ -1,0 +1,13 @@
+.venv*/
+cache/
+experiments/
+checkpoints/
+splits/
+results/
+*.pth
+*.onnx
+web/frames/
+web/config.json
+.vercel/
+.DS_Store
+__pycache__/

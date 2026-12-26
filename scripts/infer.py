@@ -27,6 +27,7 @@ if str(PROJECT_ROOT) not in sys.path:
 # ============================================================
 
 from src.models.pose_resnet import PoseResNet18
+from src.datasets.preprocessing import eval_transform
 
 
 # ============================================================
@@ -36,15 +37,14 @@ from src.models.pose_resnet import PoseResNet18
 CHECKPOINT = (
     PROJECT_ROOT
     / "experiments"
-    / "domain_combined_training"
-    / "checkpoints"
+    / "speedplus_baseline"
     / "best_model.pth"
 )
 
 OUTPUT_DIR = (
     PROJECT_ROOT
     / "experiments"
-    / "domain_combined_training"
+    / "speedplus_baseline"
     / "results"
     / "inference"
 )
@@ -270,28 +270,7 @@ def load_model(device):
 
 def create_transform():
 
-    return transforms.Compose(
-        [
-            transforms.Resize(
-                (IMAGE_SIZE, IMAGE_SIZE)
-            ),
-
-            transforms.ToTensor(),
-
-            transforms.Normalize(
-                mean=[
-                    0.485,
-                    0.456,
-                    0.406,
-                ],
-                std=[
-                    0.229,
-                    0.224,
-                    0.225,
-                ],
-            ),
-        ]
-    )
+    return eval_transform()
 
 
 # ============================================================
@@ -476,10 +455,10 @@ def quaternion_to_euler(q):
 
     q = normalize_quaternion(q)
 
-    x = q[..., 0]
-    y = q[..., 1]
-    z = q[..., 2]
-    w = q[..., 3]
+    x = q[..., 1]
+    y = q[..., 2]
+    z = q[..., 3]
+    w = q[..., 0]
 
     # Roll
     sinr_cosp = (
@@ -663,19 +642,19 @@ def print_results(
     print("-" * 40)
 
     print(
-        f"qx: {quaternion[0].item():.6f}"
+        f"qw: {quaternion[0].item():.6f}"
     )
 
     print(
-        f"qy: {quaternion[1].item():.6f}"
+        f"qx: {quaternion[1].item():.6f}"
     )
 
     print(
-        f"qz: {quaternion[2].item():.6f}"
+        f"qy: {quaternion[2].item():.6f}"
     )
 
     print(
-        f"qw: {quaternion[3].item():.6f}"
+        f"qz: {quaternion[3].item():.6f}"
     )
 
     print()
@@ -740,16 +719,16 @@ def save_results(
         },
 
         "quaternion": {
-            "qx": float(
+            "qw": float(
                 quaternion[0].item()
             ),
-            "qy": float(
+            "qx": float(
                 quaternion[1].item()
             ),
-            "qz": float(
+            "qy": float(
                 quaternion[2].item()
             ),
-            "qw": float(
+            "qz": float(
                 quaternion[3].item()
             ),
         },

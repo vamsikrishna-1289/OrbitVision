@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Live pose demo | Vamsi Krishna Gondu</title>
+<meta name="description" content="Can a satellite pose estimator tell when it is wrong? A live demo that runs in your browser.">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--night:#0a1020;--panel:#111a31;--line:#ffffff17;--text:#eef1f8;--mute:#9aa6c2;--gold:#dcbc7a;--blue:#5b7cfa}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth;scroll-padding-top:96px}
+body{background:var(--night);color:var(--text);font:400 17px/1.7 Manrope,system-ui,sans-serif;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+h1,h2,h3,.big{font-family:"Instrument Serif",Georgia,serif;font-weight:400;line-height:1.05;letter-spacing:-.01em}
+h1{font-size:clamp(2.6rem,4.8vw,4.1rem)}
+h2{font-size:clamp(2.5rem,5.5vw,4rem);margin-bottom:40px;max-width:16ch}
+h3{font-size:clamp(1.7rem,3vw,2.2rem);margin-bottom:12px}
+a{color:var(--text);text-underline-offset:5px;text-decoration-color:var(--gold)}
+a:focus-visible,button:focus-visible,canvas:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+.wrap{max-width:1120px;margin:auto;padding:0 28px}
+section{padding-top:140px}
+p,li,dd{color:var(--mute)}
+
+nav{position:fixed;z-index:10;top:16px;left:50%;transform:translateX(-50%);display:flex;gap:4px;padding:8px;border:1px solid var(--line);border-radius:99px;background:#0a1020b3;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);white-space:nowrap;max-width:calc(100vw - 24px);overflow-x:auto}
+nav a{padding:6px 16px;border-radius:99px;font-size:14px;font-weight:600;text-decoration:none;transition:background .25s}
+nav a:hover{background:#ffffff14}
+nav a.cta{background:var(--gold);color:var(--night)}
+
+.hero{position:relative;overflow:hidden;min-height:100vh;display:flex;align-items:center;padding:100px 0 40px;background:radial-gradient(60% 55% at 78% 40%,#5b7cfa2e,transparent 70%),radial-gradient(45% 45% at 8% 90%,#dcbc7a18,transparent 70%)}
+#stars{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.hero .wrap{position:relative;width:100%}
+.intro{display:grid;grid-template-columns:1.6fr 1fr;gap:40px;align-items:center}
+.intro p{font-size:1.15rem;max-width:50ch;margin:28px 0 34px}
+.btn{display:inline-block;padding:14px 28px;border-radius:99px;border:1px solid var(--line);font-weight:600;text-decoration:none;margin:0 10px 10px 0;transition:transform .25s,border-color .25s}
+.btn:hover{transform:translateY(-2px);border-color:var(--gold)}
+.btn.solid{background:var(--gold);border-color:var(--gold);color:var(--night)}
+.orbit{position:relative;width:min(360px,78vw);aspect-ratio:1;justify-self:center}
+.orbit img{position:absolute;inset:14%;width:72%;height:72%;border-radius:50%;object-fit:cover;box-shadow:0 30px 80px #000a}
+.ring{position:absolute;inset:0;border:1px solid #dcbc7a55;border-radius:50%;animation:spin 24s linear infinite}
+.ring::after{content:"";position:absolute;width:10px;height:10px;border-radius:50%;background:var(--gold);box-shadow:0 0 18px 4px #dcbc7a88;top:13%;left:13%}
+.ring.two{inset:7%;border-color:#5b7cfa55;animation-duration:15s;animation-direction:reverse}
+.ring.two::after{background:var(--blue);box-shadow:0 0 18px 4px #5b7cfa88}
+@keyframes spin{to{transform:rotate(360deg)}}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);margin-top:48px;border-top:1px solid var(--line)}
+.stats div{padding:24px 20px 0 0}
+.stats b{display:block;font:400 3rem/1.1 "Instrument Serif",Georgia,serif;color:var(--gold)}
+.stats span{font-size:14px;color:var(--mute)}
+
+.card{position:relative;background:linear-gradient(160deg,#16213d,var(--panel) 60%);border:1px solid var(--line);border-radius:24px;padding:36px;transition:border-color .3s,transform .3s;overflow:hidden}
+.card::before{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(420px circle at var(--x,-500px) var(--y,-500px),#5b7cfa26,transparent 60%)}
+.card:hover{border-color:#dcbc7a66;transform:translateY(-4px)}
+.card>*{position:relative}
+.tools{font-size:14px;margin-bottom:20px;color:var(--gold)}
+dl.story{display:grid;gap:14px;margin-bottom:24px}
+.story dt{font-weight:700;font-size:14px}
+.feature{display:grid;grid-template-columns:1fr 1fr;gap:32px;margin-bottom:24px;align-items:center}
+.sat{text-align:center}
+#sat{width:100%;height:380px;cursor:grab;touch-action:pan-y}
+.sat small{color:var(--mute);font-size:13px}
+.two-up{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+
+.paper{display:grid;grid-template-columns:300px 1fr;gap:40px;padding:44px 0;border-top:1px solid var(--line)}
+.big{font-size:5.2rem;color:var(--gold)}
+
+.expo{display:grid;grid-template-columns:5fr 6fr;gap:56px;align-items:center}
+.expo p{margin-bottom:18px}
+.expo blockquote{font:400 1.9rem/1.3 "Instrument Serif",Georgia,serif;margin-top:28px;padding-left:24px;border-left:2px solid var(--gold)}
+figure{position:relative;border-radius:24px;overflow:hidden;border:1px solid var(--line)}
+figure button{display:block;width:100%;height:100%;border:0;padding:0;background:none;cursor:zoom-in}
+figure img{display:block;width:100%;height:100%;object-fit:cover;transition:transform .7s cubic-bezier(.2,.7,.2,1)}
+figure:hover img{transform:scale(1.04)}
+figcaption{position:absolute;left:0;right:0;bottom:0;padding:60px 24px 20px;background:linear-gradient(transparent,#060a16ee);pointer-events:none;font-size:14px;color:#d5dbea}
+figcaption strong{display:block;font:400 1.6rem "Instrument Serif",Georgia,serif;color:#fff}
+.mosaic{display:grid;grid-template-columns:repeat(12,1fr);grid-auto-rows:300px;gap:20px}
+.mosaic .a{grid-column:span 5;grid-row:span 2}
+.mosaic .b,.mosaic .c{grid-column:span 7}
+.mosaic .d{grid-column:span 4;grid-row:span 2}
+.mosaic .e{grid-column:span 8;grid-row:span 2}
+.mosaic .a img{object-position:40% 40%}.mosaic .d img{object-position:50% 55%}
+
+.time{list-style:none;border-left:1px solid var(--line);margin-left:6px}
+.time li{position:relative;padding:0 0 40px 32px}
+.time li::before{content:"";position:absolute;left:-6px;top:9px;width:11px;height:11px;border-radius:50%;background:var(--gold);box-shadow:0 0 0 5px var(--night)}
+.time strong{display:block;color:var(--text);font-size:1.1rem}
+.facts{display:grid;grid-template-columns:repeat(3,1fr);gap:24px;margin-top:24px}
+.facts h3{font-size:1.6rem}
+.facts ul{list-style:none}.facts li{padding:8px 0;border-top:1px solid var(--line);font-size:15px}
+footer{margin-top:160px;padding:120px 0 60px;text-align:center;border-top:1px solid var(--line);background:radial-gradient(50% 80% at 50% 0,#5b7cfa26,transparent 70%)}
+footer h2{margin:0 auto 24px;max-width:14ch}
+footer .btn{margin-top:24px}
+dialog{margin:auto;border:0;background:none;max-width:94vw;max-height:94vh}
+dialog img{display:block;max-width:92vw;max-height:88vh;border-radius:12px}
+dialog::backdrop{background:#050814f0}
+
+@media(max-width:860px){
+ nav a.opt{display:none}
+ nav a{padding:6px 11px}
+ section{padding-top:96px}
+ .intro,.feature,.two-up,.paper,.expo,.facts{grid-template-columns:1fr}
+ .orbit{order:-1}
+ .stats{grid-template-columns:1fr 1fr;margin-top:48px}
+ .paper{gap:12px}
+ .mosaic{display:block}.mosaic figure{margin-bottom:16px;aspect-ratio:4/5}
+ .card{padding:28px}
+ footer .btn{max-width:100%;font-size:14px;padding:12px 18px;margin-right:0;overflow-wrap:anywhere}
+}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{animation:none!important;transition:none!important}}
+
+#bar{position:fixed;top:0;left:0;height:3px;width:100%;background:var(--gold);transform-origin:0 0;transform:scaleX(0);z-index:20}
+nav a.on{background:#ffffff1f}
+.about{display:grid;grid-template-columns:5fr 6fr;gap:56px;align-items:center}
+.about figure{aspect-ratio:2/3}
+.about p{margin-bottom:18px}
+.chips{display:flex;flex-wrap:wrap;gap:10px;margin:26px 0 12px}
+.chip,.tab,.copy{font:600 14px Manrope,system-ui,sans-serif;color:var(--text);background:none;border:1px solid var(--line);border-radius:99px;padding:10px 18px;cursor:pointer;transition:background .25s,border-color .25s}
+.chip:hover,.tab:hover,.copy:hover{border-color:var(--gold)}
+.chip[aria-pressed=true],.tab[aria-pressed=true]{background:var(--gold);border-color:var(--gold);color:var(--night)}
+[data-tags]{transition:opacity .35s,transform .3s,border-color .3s}
+[data-tags].dim{opacity:.22}
+.study{margin-bottom:28px}
+.study h3{max-width:30ch}
+.study .cols{display:grid;grid-template-columns:1fr 1fr;gap:40px;margin-top:20px}
+.study h4{font-size:15px;margin-bottom:8px}
+.pipe{list-style:none;counter-reset:s;margin:20px 0}
+.pipe li{counter-increment:s;position:relative;padding:8px 0 8px 46px;transition:color .3s}
+.pipe li::before{content:counter(s);position:absolute;left:0;top:7px;width:28px;height:28px;border-radius:50%;border:1px solid var(--line);display:grid;place-items:center;font-size:13px;transition:.3s}
+.pipe li.live{color:var(--text)}
+.pipe li.live::before{background:var(--gold);border-color:var(--gold);color:var(--night)}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:18px}
+.row{display:grid;grid-template-columns:150px 1fr 70px;gap:12px;align-items:center;font-size:14px;margin-bottom:10px}
+.track{height:10px;background:#ffffff12;border-radius:99px;overflow:hidden}
+.track i{display:block;height:100%;width:0;border-radius:99px;background:var(--blue);transition:width .9s cubic-bezier(.2,.7,.2,1)}
+.row.mine .track i{background:var(--gold)}
+.row.mine{color:var(--text);font-weight:700}
+.note{font-size:13px;margin-top:12px}
+.copy{margin-left:14px}
+@media(max-width:860px){.about,.study .cols{grid-template-columns:1fr}.row{grid-template-columns:110px 1fr 64px}}
+
+#hello{position:fixed;inset:0;z-index:100;display:grid;place-items:center;background:var(--night);border-radius:0;cursor:pointer;transition:transform .9s cubic-bezier(.76,0,.24,1),border-radius .9s}
+#hello.up{transform:translateY(-101%);border-radius:0 0 50% 50%/0 0 18% 18%}
+#hello span{font:400 clamp(2.8rem,10vw,7rem)/1.4 "Instrument Serif",Georgia,serif;text-align:center;padding:0 20px;animation:word .24s ease-out}
+#hello span.last{animation-duration:.6s}
+#hello small{position:absolute;bottom:32px;color:var(--mute)}
+@keyframes word{from{opacity:0;transform:translateY(18px);filter:blur(6px)}}
+.intro>div>*{animation:rise .9s cubic-bezier(.2,.7,.2,1) backwards;animation-delay:var(--d,0s)}
+.intro h1{--d:calc(var(--wait,0s) + .05s)}.intro p{--d:calc(var(--wait,0s) + .2s)}.intro a{--d:calc(var(--wait,0s) + .35s)}
+.intro .orbit{animation:rise 1.1s backwards var(--wait,0s)}
+@keyframes rise{from{opacity:0;transform:translateY(30px)}}
+#glow{position:fixed;left:0;top:0;width:520px;height:520px;margin:-260px;border-radius:50%;pointer-events:none;background:radial-gradient(circle,#5b7cfa1f,transparent 65%);opacity:0;transition:opacity .4s,transform .25s ease-out;z-index:1}
+.marquee{overflow:hidden;border-block:1px solid var(--line);padding:22px 0;mask-image:linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent);-webkit-mask-image:linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent)}
+.marquee div{display:flex;width:max-content;animation:slide 40s linear infinite}
+.marquee:hover div{animation-play-state:paused}
+.marquee span{font:400 2rem "Instrument Serif",Georgia,serif;color:var(--mute);padding:0 28px;white-space:nowrap}
+.marquee span::after{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--gold);margin-left:56px;vertical-align:middle}
+@keyframes slide{to{transform:translateX(-50%)}}
+@media(prefers-reduced-motion:reduce){#hello,#glow{display:none}.marquee div{flex-wrap:wrap;width:auto;justify-content:center}.marquee [aria-hidden]{display:none}}
+/* live demo */
+.actions{display:flex;flex-wrap:wrap;gap:12px 22px;align-items:center}
+.actions .btn{margin:0}
+.card.demo{margin-bottom:24px}
+.card.demo:hover{transform:none}
+.demo>p{max-width:68ch}
+.demo [hidden]{display:none}
+.d-btn{display:inline-block;position:relative;font:600 14px Manrope,system-ui,sans-serif;color:var(--text);background:none;border:1px solid var(--line);border-radius:99px;padding:10px 20px;cursor:pointer;transition:background .25s,border-color .25s}
+.d-btn:hover,.d-btn:focus-within{border-color:var(--gold)}
+.d-btn:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+.d-btn.solid{background:var(--gold);border-color:var(--gold);color:var(--night)}
+.d-btn:disabled{opacity:.55;cursor:default}
+.d-btn input{position:absolute;opacity:0;width:1px;height:1px}
+#d-start{margin:24px 0}
+.d-views{display:grid;grid-template-columns:8fr 5fr;gap:16px;margin:26px 0 16px}
+.d-view{position:relative;background:#050814;border:1px solid var(--line);border-radius:16px;overflow:hidden;aspect-ratio:8/5}
+.d-view.sq{aspect-ratio:1}
+.d-view img,.d-view canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.d-view span{position:absolute;left:12px;bottom:8px;font-size:12px;color:var(--mute);text-shadow:0 0 6px #000}
+.d-verdict{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 16px;padding:16px 20px;border:1px solid var(--line);border-radius:16px}
+.d-verdict b{font:400 2.1rem/1.15 "Instrument Serif",Georgia,serif}
+.d-verdict span{font-size:15px;color:var(--mute)}
+.d-verdict.ok{border-color:#7ee2a877;background:#7ee2a812}.d-verdict.ok b{color:#7ee2a8}
+.d-verdict.bad{border-color:#ff7a7a77;background:#ff7a7a12}.d-verdict.bad b{color:#ff7a7a}
+.d-read{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin:20px 0}
+.d-read b{display:block;font:400 2.3rem/1.15 "Instrument Serif",Georgia,serif;color:var(--gold)}
+.d-read span{display:block;font-size:13px;line-height:1.5;color:var(--mute)}
+.d-line{display:flex;gap:2px;height:30px;padding-bottom:8px}
+.d-line i{flex:1;position:relative;border-radius:3px;background:#ffffff12}
+.d-line i.ok{background:#7ee2a8}.d-line i.bad{background:#ff7a7a}
+.d-line i.miss::after{content:"";position:absolute;left:50%;bottom:-8px;width:4px;height:4px;margin-left:-2px;border-radius:50%;background:var(--text)}
+.d-controls{display:flex;flex-wrap:wrap;gap:10px;margin:20px 0 8px}
+.d-table{overflow-x:auto;margin-top:28px}
+.d-table table{width:100%;border-collapse:collapse;font-size:14px;color:var(--mute)}
+.d-table caption{text-align:left;color:var(--text);font-weight:700;padding-bottom:8px}
+.d-table th,.d-table td{text-align:left;padding:9px 12px 9px 0;border-top:1px solid var(--line)}
+.d-table th{font-weight:600;color:var(--text)}
+@media(max-width:860px){.d-views{grid-template-columns:1fr}.d-read{grid-template-columns:1fr 1fr}.d-line{gap:1px}.d-table table{font-size:12px}.d-table th,.d-table td{padding-right:6px}}
+.d-head{position:relative;overflow:hidden;padding:140px 0 56px;background:radial-gradient(60% 65% at 78% 35%,#5b7cfa2e,transparent 100%),radial-gradient(45% 45% at 8% 55%,#dcbc7a18,transparent 100%)}
+.d-head .wrap{position:relative}
+.d-head h2{max-width:22ch;margin-bottom:16px}
+footer.d-foot{margin-top:96px;padding:64px 0}
+footer.d-foot .btn{margin:0}
+</style>
+</head>
+<body>
+<nav aria-label="Main">
+  <a class="cta" href="https://portfolio-vamsi-krishna-gondu.vercel.app/#work">&larr; Back to portfolio</a><a href="https://github.com/vamsikrishna-1289">GitHub</a>
+</nav>
+<header class="d-head">
+  <canvas id="stars" aria-hidden="true"></canvas>
+  <div class="wrap">
+    <h2>Can a satellite pose estimator tell when it is wrong?</h2>
+    <p>A project by Vamsi Krishna Gondu, M.Sc. student at the University of Bremen.</p>
+  </div>
+</header>
+<main class="wrap">
+  <article class="card demo" id="demo" data-tags="cv space">
+    <h3>Try it live</h3>
+    <p>A neural network estimates where a satellite is and which way it faces from one camera image. A warning score then says whether to trust the answer. It all runs in your browser.</p>
+    <div id="d-start">
+      <button class="d-btn solid" type="button" id="d-go">Start the demo</button>
+      <p class="note" id="d-status" aria-live="polite">Downloads about 60 MB, so Wi-Fi is best.</p>
+    </div>
+    <div id="d-stage" hidden>
+      <div class="d-views">
+        <div class="d-view"><img id="d-photo" alt="Camera image of a satellite mock-up"><span>Input image</span></div>
+        <div class="d-view sq"><canvas id="d-axes" role="img" aria-label="Estimated and true orientation of the satellite"></canvas><span id="d-key">Orientation. Solid: model. Dashed: true.</span></div>
+      </div>
+      <div class="d-verdict" id="d-verdict" aria-live="polite"><b></b><span></span></div>
+      <div class="d-read">
+        <div><b id="d-error">-</b><span>actual rotation error</span></div>
+        <div><b id="d-distance">-</b><span id="d-distance-note">estimated distance</span></div>
+        <div><b id="d-score">-</b><span id="d-limit">warning score</span></div>
+      </div>
+      <div class="d-line" id="d-line" aria-hidden="true"></div>
+      <p class="note">One bar per frame. Green: trusted. Red: not trusted. A dot means the model was actually wrong (more than 30°), so a green bar with a dot is a miss.</p>
+      <div class="d-controls">
+        <button class="d-btn solid" type="button" id="d-play">Play</button>
+        <button class="d-btn" type="button" id="d-next">Next frame</button>
+        <button class="d-btn" type="button" id="d-restart">Restart</button>
+        <label class="d-btn">Try your own image<input type="file" id="d-upload" accept="image/*"></label>
+      </div>
+      <p class="note">The model knows only one satellite. Any other picture still gets an answer, but it is meaningless, even if it says trusted. Your picture stays on your device.</p>
+    </div>
+    <div class="d-table">
+      <table>
+        <caption>Measured on images never used in training</caption>
+        <thead><tr><th scope="col">Test set</th><th scope="col">Typical error</th><th scope="col">Wrong overall</th><th scope="col">Wrong among trusted</th><th scope="col">AUROC</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">ROE1 synthetic*</th><td>11.3°</td><td>14%</td><td>5%</td><td>0.95</td></tr>
+          <tr><th scope="row">ROE1 camera</th><td>34.3°</td><td>57%</td><td>36%</td><td>0.80</td></tr>
+          <tr><th scope="row">ROE2 synthetic</th><td>8.2°</td><td>7%</td><td>3%</td><td>0.92</td></tr>
+          <tr><th scope="row">ROE2 camera</th><td>28.8°</td><td>48%</td><td>34%</td><td>0.77</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="note">* Also used to set the trust limit. AUROC: 0.5 is guessing, 1 is perfect. A research prototype: on camera images the warning still misses many wrong answers. Data: SPEED+ and SHIRT from Stanford's Space Rendezvous Laboratory, <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a>; sample frames are resized from SHIRT.</p>
+  </article>
+</main>
+<footer class="d-foot">
+  <div class="wrap"><a class="btn solid" href="https://portfolio-vamsi-krishna-gondu.vercel.app/#work">Back to portfolio</a></div>
+</footer>
+<script>
+const fit = c => { const d = devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight;
+  if (c.width !== Math.round(w*d)) { c.width = w*d; c.height = h*d; }
+  const x = c.getContext("2d"); x.setTransform(d,0,0,d,0,0); x.clearRect(0,0,w,h); return [x,w,h]; };
+(() => {
+  const stars = document.getElementById("stars");
+  const points = Array.from({length: 90}, () => [Math.random(), Math.random(), Math.random()]);
+  const paint = () => { const [x,w,h] = fit(stars); x.fillStyle = "#fff";
+    points.forEach(([px,py,s]) => { x.globalAlpha = .25 + .55 * s; x.fillRect(px*w, py*h, s*1.8, s*1.8); }); };
+  paint(); addEventListener("resize", paint);
+  document.querySelectorAll(".card").forEach(c => c.onpointermove = e => {
+    const r = c.getBoundingClientRect();
+    c.style.setProperty("--x", e.clientX - r.left + "px"); c.style.setProperty("--y", e.clientY - r.top + "px");
+  });
+})();
+</script>
+<script>
+// Live pose demo. Nothing is downloaded until the visitor presses Start.
+(() => {
+  // model.onnx, config.json and frames/ sit next to this page.
+  const DEMO_LINK = new URL(".", location.href).href;
+  const CDN = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/";
+  const $ = id => document.getElementById(id);
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const base = DEMO_LINK.replace(/\/*$/, "/");
+  let config, session, shown, index = 0, previous = new Float32Array(4), playing = false, looping = false, busy = false, run = 0;
+
+  const status = text => $("d-status").textContent = text;
+  function say(kind, title, detail) {
+    $("d-verdict").className = "d-verdict " + kind;
+    $("d-verdict").firstChild.textContent = title;
+    $("d-verdict").lastChild.textContent = detail;
+  }
+
+  async function get(name) {
+    const response = await fetch(base + name);
+    if (!response.ok) throw new Error(name + " gave error " + response.status);
+    return response;
+  }
+  async function getModel() {
+    const reader = (await get("model.onnx")).body.getReader(), parts = [];
+    let size = 0;
+    for (;;) {
+      const {done, value} = await reader.read();
+      if (done) break;
+      parts.push(value); size += value.length;
+      status("Downloading the model: " + Math.round(size / 1e6) + " MB");
+    }
+    const all = new Uint8Array(size);
+    parts.reduce((at, p) => (all.set(p, at), at + p.length), 0);
+    return all;
+  }
+  const loadScript = src => new Promise((ok, fail) => {
+    const s = document.createElement("script");
+    s.src = src; s.onload = ok; s.onerror = () => { s.remove(); fail(new Error("Could not load the model runtime")); };
+    document.head.append(s);
+  });
+  const loadImage = src => new Promise((ok, fail) => {
+    const image = new Image();
+    image.crossOrigin = "anonymous";
+    image.onload = () => ok(image);
+    image.onerror = () => fail(new Error("Could not load the image"));
+    image.src = src;
+  });
+
+  // Same preparation as in training: keep the shape, black borders, 224 x 224, values 0..1.
+  function toTensor(image) {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 224;
+    const c = canvas.getContext("2d", {willReadFrequently: true});
+    c.fillStyle = "#000"; c.fillRect(0, 0, 224, 224);
+    c.imageSmoothingQuality = "high";
+    const scale = Math.min(224 / image.width, 224 / image.height);
+    const w = Math.round(image.width * scale), h = Math.round(image.height * scale);
+    c.drawImage(image, Math.floor((224 - w) / 2), Math.floor((224 - h) / 2), w, h);
+    const pixels = c.getImageData(0, 0, 224, 224).data, data = new Float32Array(3 * 224 * 224);
+    for (let i = 0; i < 224 * 224; i++)
+      for (let k = 0; k < 3; k++) data[k * 224 * 224 + i] = pixels[4 * i + k] / 255;
+    return new ort.Tensor("float32", data, [1, 3, 224, 224]);
+  }
+  async function estimate(image, last) {
+    const out = await session.run({image: toTensor(image), previous: new ort.Tensor("float32", last.slice(), [4])});
+    return {t: Array.from(out.translation.data), q: Float32Array.from(out.quaternion.data), score: out.score.data[0]};
+  }
+
+  // Body axes seen from the camera (x right, y down) for a quaternion [w, x, y, z].
+  const axes = ([w, x, y, z]) => [
+    [1 - 2*(y*y + z*z), 2*(x*y + w*z)],
+    [2*(x*y - w*z), 1 - 2*(x*x + z*z)],
+    [2*(x*z + w*y), 2*(y*z - w*x)]];
+
+  function draw() {
+    if (!shown) return;
+    const [c, w, h] = fit($("d-axes")), r = Math.min(w, h) * .33, mx = w / 2, my = h / 2;
+    c.strokeStyle = "#dcbc7a44"; c.lineWidth = 1;
+    c.beginPath(); c.arc(mx, my, r * 1.2, 0, 2 * Math.PI); c.stroke();
+    const colours = ["#ff7a7a", "#7ee2a8", "#8aa2ff"];
+    c.lineCap = "round";
+    for (const [q, dash, width] of [[shown.truth, [6, 7], 2], [shown.q, [], 4]]) {
+      if (!q) continue;
+      c.setLineDash(dash); c.lineWidth = width;
+      axes(q).forEach(([x, y], i) => {
+        c.strokeStyle = c.fillStyle = colours[i];
+        c.beginPath(); c.moveTo(mx, my); c.lineTo(mx + r * x, my + r * y); c.stroke();
+        if (!dash.length) { c.font = "700 13px Manrope, system-ui, sans-serif"; c.fillText("XYZ"[i], mx + r * x * 1.12 - 4, my + r * y * 1.12 + 4); }
+      });
+    }
+    c.setLineDash([]);
+    c.fillStyle = "#eef1f8"; c.beginPath(); c.arc(mx, my, 3, 0, 2 * Math.PI); c.fill();
+  }
+
+  function show(result, truth, label) {
+    const trusted = result.score <= config.threshold;
+    let error = null, detail = label;
+    if (truth) {
+      const dot = Math.abs(truth.q.reduce((s, v, i) => s + v * result.q[i], 0));
+      error = 2 * Math.acos(Math.min(1, dot)) * 180 / Math.PI;
+      detail += ". The answer is actually " + (error <= config.failure_deg ? "good." : "wrong.");
+    } else detail += ". There is no true answer to compare with.";
+    say(trusted ? "ok" : "bad", trusted ? "Trusted" : "Not trusted", detail);
+    $("d-error").textContent = error == null ? "-" : error.toFixed(0) + "°";
+    $("d-distance").textContent = Math.hypot(...result.t).toFixed(2) + " m";
+    $("d-distance-note").textContent = truth ? "estimated distance (true: " + Math.hypot(...truth.t).toFixed(2) + " m)" : "estimated distance";
+    $("d-score").textContent = result.score.toFixed(2);
+    $("d-limit").textContent = "warning score (trusted up to " + config.threshold.toFixed(2) + ")";
+    $("d-key").textContent = truth ? "Orientation. Solid: model. Dashed: true." : "Orientation estimated by the model.";
+    shown = {q: result.q, truth: truth && truth.q};
+    draw();
+    return {trusted, wrong: error != null && error > config.failure_deg};
+  }
+
+  async function step() {
+    if (busy) return;
+    if (index >= config.frames.length) reset();
+    busy = true;
+    const mine = run, truth = config.frames[index];
+    try {
+      const result = await estimate(await loadImage(base + "frames/" + truth.name + ".png"), previous);
+      if (mine !== run) return;
+      previous = result.q;
+      $("d-photo").src = base + "frames/" + truth.name + ".jpg";
+      const {trusted, wrong} = show(result, truth, "Frame " + (index + 1) + " of " + config.frames.length);
+      $("d-line").children[index].className = (trusted ? "ok" : "bad") + (wrong ? " miss" : "");
+      index++;
+    } catch (error) {
+      setPlaying(false);
+      say("", "Something went wrong", error.message);
+    } finally {
+      busy = false;
+    }
+  }
+
+  function setPlaying(on) { playing = on; $("d-play").textContent = on ? "Pause" : "Play"; }
+  function reset() {
+    run++; index = 0; previous = new Float32Array(4);
+    [...$("d-line").children].forEach(i => i.className = "");
+  }
+  async function play() {
+    setPlaying(!playing);
+    if (!playing || looping) return;
+    looping = true;
+    if (index >= config.frames.length) reset();
+    while (playing && index < config.frames.length) { await step(); await sleep(250); }
+    looping = false;
+    setPlaying(false);
+  }
+
+  $("d-go").onclick = async () => {
+    if (!/^https?:\/\//.test(DEMO_LINK)) return status("The demo link has not been added to this page yet.");
+    $("d-go").disabled = true;
+    status("Loading...");
+    try {
+      if (!window.ort) await loadScript(CDN + "ort.wasm.min.js");
+      config = await (await get("config.json")).json();
+      const model = await getModel();
+      status("Preparing the model...");
+      ort.env.wasm.wasmPaths = CDN;
+      ort.env.wasm.numThreads = 1;
+      ort.env.wasm.proxy = true;   // run the model in the background so the page stays smooth
+      session = await ort.InferenceSession.create(model);
+      config.frames.forEach(() => $("d-line").append(document.createElement("i")));
+      $("d-start").hidden = true;
+      $("d-stage").hidden = false;
+      say("", "Running the first frame...", "");
+      play();
+    } catch (error) {
+      $("d-go").disabled = false;
+      status("Could not load the demo. " + error.message + ".");
+    }
+  };
+  $("d-play").onclick = play;
+  $("d-next").onclick = () => { setPlaying(false); step(); };
+  $("d-restart").onclick = () => { setPlaying(false); reset(); say("", "Press Play", ""); };
+  $("d-upload").onchange = async event => {
+    const file = event.target.files[0];
+    if (!file) return;
+    event.target.value = "";
+    setPlaying(false);
+    while (busy) await sleep(50);
+    busy = true;
+    const url = URL.createObjectURL(file);
+    try {
+      const result = await estimate(await loadImage(url), new Float32Array(4));
+      $("d-photo").src = url;
+      show(result, null, "Your image");
+    } catch {
+      say("", "Could not read that file", "Please choose a JPG or PNG image.");
+    } finally {
+      busy = false;
+    }
+  };
+  addEventListener("resize", draw);
+})();
+</script>
+</body>
+</html>

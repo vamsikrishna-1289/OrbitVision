@@ -1,1492 +1,161 @@
-# OrbitVision: Multi-Domain 6-DoF Space Object Pose Estimation Using Deep Neural Networks
-
-SpacePose-AI is a deep-learning-based computer vision project for estimating the **6-DoF pose** of a space-related object from a single RGB image. The system predicts both the **3D translation** and **3D orientation** of the target object and is trained across multiple visual domains to improve robustness to domain variation.
-
-The final implementation combines synthetic and lightbox imagery from two ROE domains into a unified training pipeline based on **ResNet-18**. The project includes dataset preparation, combined-domain training, validation, evaluation, domain-wise analysis, qualitative visualization, single-image inference, and an end-to-end demonstration pipeline.
-
----
-
-## Table of Contents
-
-* [Project Overview](#project-overview)
-* [Objectives](#objectives)
-* [Key Features](#key-features)
-* [System Architecture](#system-architecture)
-* [Dataset](#dataset)
-* [Dataset Domains](#dataset-domains)
-* [Dataset Statistics](#dataset-statistics)
-* [Project Structure](#project-structure)
-* [Environment](#environment)
-* [Installation](#installation)
-* [Dataset Preparation](#dataset-preparation)
-* [Data Splits](#data-splits)
-* [Model Architecture](#model-architecture)
-* [Pose Representation](#pose-representation)
-* [Loss Function](#loss-function)
-* [Training Pipeline](#training-pipeline)
-* [Final Training Configuration](#final-training-configuration)
-* [Training Outputs](#training-outputs)
-* [Evaluation Pipeline](#evaluation-pipeline)
-* [Domain Evaluation](#domain-evaluation)
-* [Qualitative Visualization](#qualitative-visualization)
-* [Single-Image Inference](#single-image-inference)
-* [End-to-End Demo](#end-to-end-demo)
-* [Final Project Integrity Check](#final-project-integrity-check)
-* [Final Results](#final-results)
-* [Analysis](#analysis)
-* [Reproducibility](#reproducibility)
-* [Limitations](#limitations)
-* [Future Improvements](#future-improvements)
-* [Project Completion Checklist](#project-completion-checklist)
-* [Final Status](#final-status)
-
----
-
-# Project Overview
-
-SpacePose-AI addresses the problem of estimating the **6-DoF pose** of an object from a single RGB image.
-
-A 6-DoF pose consists of:
-
-* **3D translation**
-
-  * X
-  * Y
-  * Z
-
-* **3D rotation**
-
-  * Represented internally as a quaternion
-  * Converted to Euler angles for human-readable interpretation
-
-The complete pipeline is:
-
-```text
-RGB Image
-    │
-    ▼
-Image Preprocessing
-    │
-    ▼
-ResNet-18 Backbone
-    │
-    ├──────────────► Translation Head
-    │                 └── X, Y, Z
-    │
-    └──────────────► Rotation Head
-                      └── Quaternion
-                            │
-                            ▼
-                    Pose Prediction
-                            │
-                            ▼
-                    Euler Conversion
-                            │
-                            ▼
-                     Final 6-DoF Pose
-```
-
-The final system was trained using a combined dataset containing **9,484 images across four visual domains**.
-
----
-
-# Objectives
-
-The main objectives of SpacePose-AI were:
-
-1. Build a deep-learning model for 6-DoF pose estimation.
-2. Use a CNN-based architecture capable of extracting spatial visual features.
-3. Predict both object translation and orientation.
-4. Train using multiple visual domains.
-5. Evaluate the model across all available domains.
-6. Analyze domain-level performance.
-7. Generate qualitative pose visualizations.
-8. Provide single-image inference.
-9. Provide an end-to-end demonstration.
-10. Build a reproducible and integrity-checked project pipeline.
-
----
-
-# Key Features
-
-* 6-DoF pose estimation
-* ResNet-18 based architecture
-* Multi-domain training
-* Synthetic + lightbox data
-* ROE1 + ROE2 domains
-* Translation prediction
-* Quaternion rotation prediction
-* Euler-angle conversion
-* Custom pose loss
-* MPS acceleration on Apple Silicon
-* Training checkpointing
-* Validation monitoring
-* Domain-wise evaluation
-* Domain-gap analysis
-* 48 qualitative visualizations
-* Single-image inference
-* End-to-end demo
-* Automated project integrity checker
-* Reproducible project structure
-
----
-
-# System Architecture
-
-The project is organized into several major components:
-
-```text
-                    ┌─────────────────────┐
-                    │      Dataset        │
-                    │  4 Visual Domains   │
-                    └──────────┬──────────┘
-                               │
-                               ▼
-                    ┌─────────────────────┐
-                    │   Dataset Loader    │
-                    │ shirt_dataset.py    │
-                    └──────────┬──────────┘
-                               │
-                               ▼
-                    ┌─────────────────────┐
-                    │    ResNet-18        │
-                    │      Backbone       │
-                    └──────────┬──────────┘
-                               │
-                    ┌──────────┴──────────┐
-                    ▼                     ▼
-          ┌──────────────────┐   ┌──────────────────┐
-          │ Translation Head │   │  Rotation Head   │
-          │     X,Y,Z        │   │   Quaternion     │
-          └────────┬─────────┘   └────────┬─────────┘
-                   │                      │
-                   └──────────┬───────────┘
-                              ▼
-                    ┌─────────────────────┐
-                    │     Pose Loss       │
-                    └──────────┬──────────┘
-                               │
-                               ▼
-                    ┌─────────────────────┐
-                    │      Training       │
-                    └──────────┬──────────┘
-                               │
-                               ▼
-                    ┌─────────────────────┐
-                    │  Best Model .pth    │
-                    └──────────┬──────────┘
-                               │
-             ┌─────────────────┼─────────────────┐
-             ▼                 ▼                 ▼
-       Evaluation        Visualization      Inference
-             │                 │                 │
-             ▼                 ▼                 ▼
-       Domain Metrics      48 Images        Pose JSON
-                               │
-                               ▼
-                         End-to-End Demo
-```
-
----
-
-# Dataset
-
-The project uses the `shirtv1` dataset.
-
-Dataset root:
-
-```text
-/Users/vamsikrishnagondu/Desktop/Project 2/shirtv1
-```
-
-The dataset is organized into two ROE categories and two visual domains.
-
----
-
-# Dataset Domains
-
-The final dataset contains four domains:
-
-1. ROE1 / Synthetic
-2. ROE2 / Synthetic
-3. ROE1 / Lightbox
-4. ROE2 / Lightbox
-
-Directory organization:
-
-```text
-shirtv1/
-├── roe1/
-│   ├── synthetic/
-│   └── lightbox/
-│
-└── roe2/
-    ├── synthetic/
-    └── lightbox/
-```
-
-The actual image files are located inside the corresponding domain directories.
-
----
-
-# Dataset Statistics
-
-The final integrity check confirmed the following:
-
-| Domain         |    Images |
-| -------------- | --------: |
-| ROE1 Synthetic |     2,371 |
-| ROE2 Synthetic |     2,371 |
-| ROE1 Lightbox  |     2,371 |
-| ROE2 Lightbox  |     2,371 |
-| **Total**      | **9,484** |
-
-Final dataset verification:
-
-```text
-Total discovered images: 9484
-✓ All-domain dataset contains 9484 samples
-```
-
----
-
-# Project Structure
-
-The important project structure is:
-
-```text
-SpacePose-AI/
-│
-├── src/
-│   ├── models/
-│   │   └── pose_resnet.py
-│   │
-│   ├── losses/
-│   │   └── pose_loss.py
-│   │
-│   └── datasets/
-│       └── shirt_dataset.py
-│
-├── scripts/
-│   ├── create_combined_splits.py
-│   ├── create_domain_combined_splits.py
-│   ├── train_combined.py
-│   ├── evaluate_combined.py
-│   ├── train_domain_combined.py
-│   ├── evaluate_domain_combined.py
-│   ├── visualize_predictions.py
-│   ├── visualize_domain_combined.py
-│   ├── infer.py
-│   ├── demo.py
-│   └── project_check.py
-│
-├── experiments/
-│   └── domain_combined_training/
-│       ├── checkpoints/
-│       │   ├── best_model.pth
-│       │   └── last_model.pth
-│       │
-│       └── results/
-│           ├── training_history.json
-│           ├── evaluation_results.json
-│           ├── visualizations/
-│           └── demo/
-│
-└── README.md
-```
-
----
-
-# Environment
-
-The final project was verified using:
-
-```text
-Python: 3.9.6
-PyTorch: 2.8.0
-Device: MPS
-```
-
-The project was executed on Apple Silicon using the **Metal Performance Shaders (MPS)** backend.
-
-Device detected during the final integrity check:
-
-```text
-Device: mps
-✓ PyTorch available
-```
-
----
-
-# Installation
-
-Create and activate the Python virtual environment:
-
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-```
-
-Install the required Python packages according to the project's dependency configuration.
-
-Verify PyTorch:
-
-```bash
-python -c "import torch; print(torch.__version__); print(torch.backends.mps.is_available())"
-```
-
-Expected environment:
-
-```text
-PyTorch 2.8.0
-MPS available
-```
-
----
-
-# Dataset Preparation
-
-The project contains scripts for preparing the dataset splits.
-
-The relevant scripts are:
-
-```text
-scripts/create_combined_splits.py
-scripts/create_domain_combined_splits.py
-```
-
-These scripts are responsible for generating the training/validation metadata used by the model.
-
-The final combined training split is:
-
-```text
-train_domain_combined.json
-```
-
-The validation split is:
-
-```text
-validation.json
-```
-
----
-
-# Data Splits
-
-The final integrity check verified:
-
-### Training
-
-```text
-Training samples: 9484
-✓ Training split contains 9484 samples
-```
-
-### Validation
-
-```text
-Validation samples: 2371
-✓ Validation split contains 2371 samples
-```
-
-The project therefore contains:
-
-```text
-Training:   9,484 samples
-Validation: 2,371 samples
-```
-
----
-
-# Model Architecture
-
-The main model implementation is:
-
-```text
-src/models/pose_resnet.py
-```
-
-The model uses **ResNet-18** as the primary visual feature extractor.
-
-The network receives an RGB image and learns a representation suitable for pose estimation.
-
-The output is divided into two prediction branches:
-
-```text
-                 ResNet-18
-                     │
-             Feature Representation
-                     │
-          ┌──────────┴──────────┐
-          │                     │
-          ▼                     ▼
- Translation Head        Rotation Head
-      │                       │
-      ▼                       ▼
-    X,Y,Z                 Quaternion
-```
-
----
-
-# Pose Representation
-
-## Translation
-
-The translation component consists of three values:
-
-```text
-Tx
-Ty
-Tz
-```
-
-These represent the estimated 3D position of the object relative to the camera/reference coordinate system.
-
----
-
-## Rotation
-
-The orientation is represented using a quaternion:
-
-```text
-qx
-qy
-qz
-qw
-```
-
-Quaternion representation is used for learning the rotation component.
-
-The project also converts the quaternion prediction into Euler angles for easier interpretation.
-
----
-
-# Loss Function
-
-The pose loss implementation is:
-
-```text
-src/losses/pose_loss.py
-```
-
-The loss is responsible for training the network using the predicted and ground-truth pose values.
-
-The project integrity check confirms:
-
-```text
-✓ PoseLoss imports successfully
-✓ PoseLoss initializes successfully
-```
-
-Therefore the final pose-loss implementation is available and successfully initialized.
-
----
-
-# Training Pipeline
-
-The training implementation includes:
-
-```text
-scripts/train_combined.py
-scripts/train_domain_combined.py
-```
-
-The final experiment used:
-
-```text
-domain_combined_training
-```
-
-The pipeline performs:
-
-1. Dataset loading
-2. Image preprocessing
-3. Model initialization
-4. Forward propagation
-5. Translation prediction
-6. Rotation prediction
-7. Pose-loss calculation
-8. Backpropagation
-9. Optimizer update
-10. Validation
-11. Checkpoint saving
-12. Training-history recording
-
----
-
-# Final Training Configuration
-
-The final checkpoint corresponds to:
-
-```text
-Epoch: 20
-```
-
-The final integrity check confirmed:
-
-```text
-Checkpoint epoch: 20
-✓ Checkpoint contains epoch
-✓ Checkpoint contains model state
-✓ Checkpoint contains optimizer state
-✓ Checkpoint contains scheduler state
-```
-
----
-
-# Training Outputs
-
-Training history is stored in:
-
-```text
-experiments/domain_combined_training/results/training_history.json
-```
-
-The integrity checker confirmed:
-
-```text
-History entries: 20
-✓ Training history contains epochs
-```
-
-This confirms that training history was recorded throughout the 20-epoch experiment.
-
----
-
-# Checkpoints
-
-Two checkpoints are maintained:
-
-```text
-experiments/domain_combined_training/checkpoints/best_model.pth
-experiments/domain_combined_training/checkpoints/last_model.pth
-```
-
-The best checkpoint is used as the final model:
-
-```text
-best_model.pth
-```
-
-The final integrity check confirmed that the checkpoint can be successfully loaded.
-
-Checkpoint contents:
-
-```text
-epoch
-model_state_dict
-optimizer_state_dict
-scheduler_state_dict
-train_metrics
-validation_metrics
-best_validation_loss
-```
-
----
-
-# Evaluation Pipeline
-
-Evaluation is implemented through:
-
-```text
-scripts/evaluate_combined.py
-scripts/evaluate_domain_combined.py
-```
-
-The final evaluation output is:
-
-```text
-experiments/domain_combined_training/results/evaluation_results.json
-```
-
-The evaluation JSON was verified successfully.
-
-Its top-level structure contains:
-
-```text
-checkpoint
-dataset_root
-device
-results
-domain_gap
-```
-
-The integrity checker confirmed:
-
-```text
-✓ Evaluation results contain data
-✓ Evaluation contains required fields
-✓ Evaluation contains all four domains
-```
-
----
-
-# Domain Evaluation
-
-A major objective of the project is to evaluate the model across multiple visual domains.
-
-The four evaluated domains are:
-
-```text
-ROE1 / Synthetic
-ROE2 / Synthetic
-ROE1 / Lightbox
-ROE2 / Lightbox
-```
-
-The evaluation pipeline therefore allows the model's behavior to be examined across different combinations of ROE and image-generation/lighting conditions.
-
-The evaluation results include a:
-
-```text
-domain_gap
-```
-
-field for domain-level analysis.
-
----
-
-# Qualitative Visualization
-
-The project includes dedicated visualization scripts:
-
-```text
-scripts/visualize_predictions.py
-scripts/visualize_domain_combined.py
-```
-
-The final all-domain visualization script was executed successfully:
-
-```bash
-python scripts/visualize_domain_combined.py
-```
-
-The generated visualizations are stored in:
-
-```text
-experiments/domain_combined_training/results/visualizations/
-```
-
----
-
-# Visualization Results
-
-The final project contains **48 qualitative visualizations**.
-
-| Domain         | Visualizations |
-| -------------- | -------------: |
-| ROE1 Synthetic |             12 |
-| ROE2 Synthetic |             12 |
-| ROE1 Lightbox  |             12 |
-| ROE2 Lightbox  |             12 |
-| **Total**      |         **48** |
-
-The final visualization generation reported:
-
-```text
-✓ ROE1 Synthetic: 12 visualizations
-✓ ROE2 Synthetic: 12 visualizations
-✓ ROE1 Lightbox: 12 visualizations
-✓ ROE2 Lightbox: 12 visualizations
-
-✓ Total: 48 visualizations
-```
-
-The project checker subsequently confirmed:
-
-```text
-Visualization files: 48
-
-roe1_synthetic: 12
-✓ roe1_synthetic visualizations complete: 12/12
-
-roe2_synthetic: 12
-✓ roe2_synthetic visualizations complete: 12/12
-
-roe1_lightbox: 12
-✓ roe1_lightbox visualizations complete: 12/12
-
-roe2_lightbox: 12
-✓ roe2_lightbox visualizations complete: 12/12
-
-✓ Visualization outputs generated (48/48)
-```
-
----
-
-# Visualization Sampling
-
-The visualization process generated 12 samples from each domain.
-
-Example filenames include:
-
-```text
-roe1_synthetic_01_img000457.jpg
-roe1_synthetic_02_img000103.jpg
-roe1_synthetic_03_img001127.jpg
-...
-roe2_synthetic_01_img000457.jpg
-...
-roe1_lightbox_01_img000457.jpg
-...
-roe2_lightbox_01_img000457.jpg
-```
-
-This provides qualitative coverage across all four domains rather than restricting visualization to a single subset.
-
----
-
-# Single-Image Inference
-
-Single-image inference is implemented through:
+# OrbitVision: can a satellite pose estimator tell when it is wrong?
 
-```text
-scripts/infer.py
-```
-
-The inference pipeline loads the trained checkpoint and produces a pose prediction for an individual image.
-
-The latest inference output contains:
-
-```text
-image
-translation
-quaternion
-euler_degrees
-```
-
-The integrity check confirmed:
-
-```text
-✓ Latest inference JSON
-✓ Inference output contains prediction
-```
-
-This demonstrates that the trained model can be used outside the batch evaluation pipeline for individual image prediction.
-
----
-
-# End-to-End Demo
-
-The project includes a complete demonstration pipeline:
-
-```text
-scripts/demo.py
-```
-
-Demo outputs are stored in:
-
-```text
-experiments/domain_combined_training/results/demo/
-```
-
-The final integrity check confirmed:
-
-```text
-Demo JSON files: 1
-Demo visualization files: 1
-
-✓ Demo JSON output exists
-✓ Demo visualization exists
-```
-
-The demo therefore provides a complete inference-to-visualization workflow.
-
----
-
-# Project Integrity Checker
-
-A dedicated automated checker was implemented:
-
-```text
-scripts/project_check.py
-```
-
-It validates the integrity of the final project across multiple categories.
-
-The checker verifies:
-
-1. Environment
-2. Dataset
-3. Data splits
-4. Experiment directories
-5. Checkpoints
-6. Training history
-7. Evaluation results
-8. Visualizations
-9. Single-image inference
-10. End-to-end demo
-11. Source code
-12. Model loading
-13. Pose loss
-
-The checker was repeatedly used during development to identify and resolve project issues.
-
----
-
-# Development Issue: Dataset Path Detection
-
-During an earlier integrity check, the dataset existed but the checker initially reported:
-
-```text
-ROE1 Synthetic: 0 images
-ROE2 Synthetic: 0 images
-ROE1 Lightbox: 0 images
-ROE2 Lightbox: 0 images
-```
-
-The actual dataset structure was inspected using:
-
-```bash
-find "/Users/vamsikrishnagondu/Desktop/Project 2/shirtv1" -type f | head -30
-```
-
-and:
-
-```bash
-find "/Users/vamsikrishnagondu/Desktop/Project 2/shirtv1" -type f | grep -Ei '\.(jpg|jpeg|png)$' | head -30
-```
-
-This revealed that the image files were located inside nested `images` directories.
-
-The project integrity checker was subsequently corrected to properly discover the images.
-
-After correction:
-
-```text
-ROE1 Synthetic: 2371 images
-ROE2 Synthetic: 2371 images
-ROE1 Lightbox: 2371 images
-ROE2 Lightbox: 2371 images
-
-Total discovered images: 9484
-✓ All-domain dataset contains 9484 samples
-```
-
----
-
-# Development Issue: Visualization Detection
-
-Another intermediate issue occurred where the visualization generation script successfully created the visualizations, but the project checker reported:
-
-```text
-Visualization files: 0
-```
-
-even though:
-
-```text
-✓ Total: 48 visualizations
-```
-
-had been reported by the visualization script.
-
-The visualization validation logic in:
-
-```text
-scripts/project_check.py
-```
-
-was revised to recursively search for image files and verify each domain independently.
-
-The final implementation checks:
-
-```text
-.jpg
-.jpeg
-.png
-```
-
-and recursively searches the visualization directory.
-
-The final result became:
-
-```text
-Visualization files: 48
-```
-
-with:
-
-```text
-12/12
-12/12
-12/12
-12/12
-```
-
-for all four domains.
-
----
-
-# Final Project Integrity Check
-
-The final command used was:
-
-```bash
-python scripts/project_check.py
-```
-
-Final result:
-
-```text
-======================================================================
-FINAL PROJECT STATUS
-======================================================================
-
-Total checks : 53
-Passed       : 53
-Failed       : 0
-Warnings     : 0
-
-======================================================================
-✓ SPACEPOSE-AI PROJECT CHECK PASSED
-✓ ALL CHECKS PASSED
-✓ PROJECT READY TO FREEZE
-======================================================================
-```
-
----
-
-# Final Results
-
-The final system successfully satisfies the implemented project pipeline.
-
-## Dataset
-
-```text
-Total images: 9,484
-Domains: 4
-```
-
-## Training
-
-```text
-Training samples: 9,484
-Epochs: 20
-Model: ResNet-18
-Device: MPS
-```
-
-## Validation
-
-```text
-Validation samples: 2,371
-```
-
-## Checkpoints
-
-```text
-best_model.pth
-last_model.pth
-```
-
-## Qualitative Results
-
-```text
-48 visualizations
-12 per domain
-```
-
-## Inference
-
-```text
-Single-image inference: ✓
-Translation: ✓
-Quaternion: ✓
-Euler angles: ✓
-```
-
-## Demo
+**Live demo:** [spacepose-demo.vercel.app](https://spacepose-demo.vercel.app) (runs in your browser, about 60 MB download), also on [my portfolio](https://portfolio-vamsi-krishna-gondu.vercel.app).
 
-```text
-Demo JSON: ✓
-Demo visualization: ✓
-```
-
-## Integrity
-
-```text
-53/53 checks passed
-0 failures
-0 warnings
-```
-
----
-
-# Analysis
-
-## Multi-Domain Training
-
-The project does not restrict training to a single visual domain. Instead, all four domains are represented in the combined dataset.
-
-This is important because pose estimation systems can be affected by changes in:
-
-* appearance
-* lighting
-* rendering characteristics
-* visual domain
-* image generation conditions
-
-The final combined training setup exposes the network to all four available domains.
-
----
-
-## Synthetic vs Lightbox Data
-
-The dataset includes both synthetic and lightbox imagery.
-
-This provides a useful domain variation for evaluating whether the learned visual representation remains usable when image characteristics change.
-
-The final evaluation explicitly retains separate domain identities so that domain-wise behavior can be analyzed.
-
----
-
-## ROE1 vs ROE2
-
-The two ROE categories provide another source of domain variation.
-
-The final pipeline therefore evaluates:
-
-```text
-ROE1 Synthetic
-ROE2 Synthetic
-ROE1 Lightbox
-ROE2 Lightbox
-```
-
-rather than treating all images as an undifferentiated collection.
-
----
-
-## Qualitative Analysis
-
-The 48 generated visualizations provide a qualitative inspection mechanism.
-
-Each domain contributes:
-
-```text
-12 examples
-```
-
-This makes it possible to visually inspect pose predictions across:
-
-* synthetic imagery
-* lightbox imagery
-* ROE1
-* ROE2
-
-and compare the consistency of predicted pose behavior.
-
----
-
-## Reproducibility Analysis
-
-The project includes separate scripts for:
-
-* data split generation
-* model training
-* evaluation
-* domain evaluation
-* visualization
-* inference
-* demo execution
-* integrity checking
-
-This separation makes the pipeline easier to reproduce and debug.
-
----
-
-# Reproducibility
-
-After activating the virtual environment, the major project commands are:
-
-## Generate combined splits
-
-```bash
-python scripts/create_combined_splits.py
-```
-
-## Generate domain-combined splits
-
-```bash
-python scripts/create_domain_combined_splits.py
-```
-
-## Train combined model
-
-```bash
-python scripts/train_combined.py
-```
-
-## Train domain-combined model
-
-```bash
-python scripts/train_domain_combined.py
-```
-
-## Evaluate combined model
-
-```bash
-python scripts/evaluate_combined.py
-```
-
-## Evaluate domain-combined model
-
-```bash
-python scripts/evaluate_domain_combined.py
-```
-
-## Generate visualizations
-
-```bash
-python scripts/visualize_predictions.py
-```
-
-or:
-
-```bash
-python scripts/visualize_domain_combined.py
-```
-
-## Run single-image inference
-
-```bash
-python scripts/infer.py
-```
-
-## Run end-to-end demo
-
-```bash
-python scripts/demo.py
-```
-
-## Run final project integrity check
-
-```bash
-python scripts/project_check.py
-```
-
----
-
-# Final Experiment Artifacts
-
-The final experiment is located at:
+A ResNet-18 estimates the position and orientation of a satellite from one camera image. Five simple warning signals then try to flag estimates that should not be trusted. None of them needs labels from camera images.
 
-```text
-experiments/domain_combined_training/
-```
-
-Important artifacts:
-
-```text
-experiments/domain_combined_training/
-│
-├── checkpoints/
-│   ├── best_model.pth
-│   └── last_model.pth
-│
-└── results/
-    ├── training_history.json
-    ├── evaluation_results.json
-    │
-    ├── visualizations/
-    │   ├── ROE1 Synthetic results
-    │   ├── ROE2 Synthetic results
-    │   ├── ROE1 Lightbox results
-    │   └── ROE2 Lightbox results
-    │
-    └── demo/
-        ├── demo JSON output
-        └── demo visualization
-```
-
----
-
-# Limitations
-
-The current implementation has several natural limitations.
-
-### 1. Dataset dependency
-
-The model's performance is dependent on the characteristics and distribution of the available dataset.
-
-### 2. Domain coverage
-
-The current system evaluates four available domains:
-
-```text
-ROE1 Synthetic
-ROE2 Synthetic
-ROE1 Lightbox
-ROE2 Lightbox
-```
-
-Additional real-world domains could provide stronger validation.
+**Main result:** the combined signal separates failures from good estimates with an AUROC of 0.90 on computer-made images (0.92 with the exported demo model) and 0.77 on camera images of a satellite mock-up (SHIRT ROE2). It is not reliable enough for real use.
 
-### 3. Model capacity
+## What is in here
 
-The current implementation uses ResNet-18. Larger architectures or transformer-based backbones could potentially provide stronger feature representations.
+| Folder | Contents |
+| --- | --- |
+| `src/` | Model, loss, dataset loader and image preparation |
+| `scripts/` | Training, warning signals, tests, export and single-image inference |
+| `web/` | The browser demo page |
+| `ros2_demo/` | The same model as three ROS 2 nodes, replaying recorded frames |
+| `docs/` | Result plots |
 
-### 4. Training duration
+The model file and sample frames are not stored here. `scripts/export_demo.py` creates them.
 
-The final experiment was trained for 20 epochs. Additional controlled experiments could investigate longer training schedules.
+## Data
 
-### 5. Hardware
+| Use | Data |
+| --- | --- |
+| Training | SPEED+ synthetic, 47,966 images |
+| Choosing the model | 2,000 SPEED+ synthetic validation images |
+| Setting warning thresholds | SHIRT ROE1 synthetic |
+| Testing | SHIRT ROE2 synthetic, ROE2 lightbox and ROE1 lightbox (2,371 images each) |
 
-The final experiment was executed using Apple's MPS backend. Training characteristics can differ across CUDA, CPU, and MPS environments.
+SPEED+ and SHIRT come from Stanford's Space Rendezvous Laboratory. The datasets are not included here; download them from their official pages and follow their licences.
 
-### 6. Quantitative reporting
+## Method
 
-The current repository contains the generated evaluation JSON and domain-gap information. Detailed numerical metrics should be extracted directly from `evaluation_results.json` when reporting specific performance values rather than manually estimating them from qualitative visualizations.
+- **Model:** ImageNet-pretrained ResNet-18 with separate translation and quaternion heads.
+- **Input:** resized to 224 x 224 with the shape kept (black borders), then ImageNet normalisation.
+- **Training:** brightness, contrast, blur and noise changes only. AdamW, cosine schedule, 20 epochs. The loss is Smooth L1 for translation plus the quaternion angle.
+- **Failure:** rotation error above 30 degrees.
 
----
+| Signal | What it measures |
+| --- | --- |
+| copies | How much the estimate changes across 8 altered copies of the image |
+| dropout | Spread over 20 passes with dropout on in the output heads |
+| jump | Change in orientation from the previous frame's estimate |
+| similar_image | Feature distance to the training image whose pose is closest to the estimate |
+| nearest_feature | Feature distance to the most similar training image |
+| combined | Average of the five, each scaled using the calibration set |
 
-# Future Improvements
+The two feature signals compare against 4,000 training images. Each threshold keeps 95% of the good estimates on the calibration set.
 
-Possible future extensions include:
+## Pose accuracy (median errors)
 
-* Longer training schedules
-* Hyperparameter optimization
-* Stronger CNN backbones
-* Vision Transformer backbones
-* Multi-scale feature extraction
-* Better rotation representations
-* Uncertainty estimation
-* Synthetic-to-real domain adaptation
-* Domain adversarial training
-* Additional real-world imagery
-* More extensive ablation studies
-* Cross-domain generalization experiments
-* Automated experiment tracking
-* More extensive quantitative benchmarking
-* Real-time inference optimization
-* Deployment as a computer vision application
+| Test set | 16,000 training images | All 47,966 images |
+| --- | --- | --- |
+| SPEED+ validation | 0.22 m, 13.0° | 0.17 m, 7.5° |
+| SHIRT ROE1 synthetic | 0.30 m, 20.3° | 0.23 m, 11.3° |
+| SHIRT ROE1 lightbox | 0.53 m, 55.0° | 0.64 m, 34.3° |
+| SHIRT ROE2 synthetic | 0.23 m, 14.5° | 0.15 m, 8.2° |
+| SHIRT ROE2 lightbox | 0.59 m, 40.2° | 0.46 m, 28.8° |
 
----
+More data improved rotation on every set. Position improved on all but ROE1 lightbox.
 
-# Project Completion Checklist
+## Warning signals (model trained on all images)
 
-## Environment
+AUROC: 0.5 is guessing, 1.0 is perfect.
 
-* [x] Python environment configured
-* [x] PyTorch installed
-* [x] MPS device detected
-* [x] PyTorch import verified
+| Signal | ROE2 synthetic | ROE2 lightbox | ROE1 lightbox |
+| --- | --- | --- | --- |
+| copies | 0.90 | 0.69 | 0.67 |
+| dropout | 0.70 | 0.67 | 0.72 |
+| jump | 0.88 | 0.73 | 0.76 |
+| similar_image | 0.80 | 0.73 | 0.68 |
+| nearest_feature | 0.88 | 0.75 | 0.82 |
+| combined | 0.90 | 0.77 | 0.80 |
 
-## Dataset
+Using the combined signal with its threshold:
 
-* [x] Dataset root verified
-* [x] ROE1 Synthetic verified
-* [x] ROE2 Synthetic verified
-* [x] ROE1 Lightbox verified
-* [x] ROE2 Lightbox verified
-* [x] 9,484 images verified
+| Test set | Frames that fail | Frames trusted | Failures among trusted | Failures caught |
+| --- | --- | --- | --- | --- |
+| ROE2 synthetic | 7% | 90% | 3% | 59% |
+| ROE2 lightbox | 48% | 67% | 35% | 51% |
+| ROE1 lightbox | 57% | 54% | 37% | 65% |
 
-## Data Splits
+![Failure rate against share of frames kept](docs/risk_coverage_roe2_lightbox.png)
 
-* [x] Combined training split exists
-* [x] Training JSON valid
-* [x] Training samples verified
-* [x] Validation JSON valid
-* [x] Validation samples verified
-
-## Model
-
-* [x] ResNet-18 implementation
-* [x] Translation prediction
-* [x] Quaternion prediction
-* [x] Pose loss implementation
-* [x] Model checkpoint generated
-
-## Training
-
-* [x] Training pipeline implemented
-* [x] Domain-combined training implemented
-* [x] Training history generated
-* [x] Best checkpoint generated
-* [x] Last checkpoint generated
-* [x] 20 training epochs recorded
-
-## Evaluation
-
-* [x] Combined evaluation implemented
-* [x] Domain evaluation implemented
-* [x] Evaluation JSON generated
-* [x] Four-domain evaluation verified
-* [x] Domain-gap information generated
-
-## Visualization
-
-* [x] Visualization pipeline implemented
-* [x] ROE1 Synthetic visualizations
-* [x] ROE2 Synthetic visualizations
-* [x] ROE1 Lightbox visualizations
-* [x] ROE2 Lightbox visualizations
-* [x] 48 total visualizations generated
-
-## Inference
-
-* [x] Single-image inference implemented
-* [x] Translation output verified
-* [x] Quaternion output verified
-* [x] Euler-angle output verified
-
-## Demo
-
-* [x] End-to-end demo implemented
-* [x] Demo JSON generated
-* [x] Demo visualization generated
-
-## Code
-
-* [x] Model implementation
-* [x] Loss implementation
-* [x] Dataset implementation
-* [x] Split-generation scripts
-* [x] Training scripts
-* [x] Evaluation scripts
-* [x] Visualization scripts
-* [x] Inference script
-* [x] Demo script
-* [x] Project integrity checker
-
-## Final Validation
-
-* [x] 53/53 integrity checks passed
-* [x] 0 failed checks
-* [x] 0 warnings
-* [x] Project ready to freeze
-
----
-
-# Final Status
-
-## SPACEPOSE-AI PROJECT COMPLETED
-
-The final SpacePose-AI implementation contains a complete multi-domain 6-DoF pose-estimation pipeline covering:
-
-```text
-Dataset
-   ↓
-Data Preparation
-   ↓
-Combined Domain Splitting
-   ↓
-ResNet-18 Training
-   ↓
-Pose Loss Optimization
-   ↓
-Checkpointing
-   ↓
-Validation
-   ↓
-Domain-wise Evaluation
-   ↓
-Domain-gap Analysis
-   ↓
-Qualitative Visualization
-   ↓
-Single-image Inference
-   ↓
-End-to-End Demo
-   ↓
-Automated Integrity Verification
-```
+![Error and warning score over time](docs/timeline_roe2_lightbox.png)
 
-The final integrity verification produced:
+## Harsh lighting (SPEED+ test images)
 
-```text
-Total checks : 53
-Passed       : 53
-Failed       : 0
-Warnings     : 0
-```
+Exported model (see below). These images are not a sequence, so the jump signal is not used.
 
-Therefore, the implementation is considered **complete and ready to freeze**.
+| Test set | Median errors | Frames that fail | Frames trusted | Failures among trusted | AUROC |
+| --- | --- | --- | --- | --- | --- |
+| SPEED+ lightbox (6,740) | 0.39 m, 31.9° | 52% | 57% | 35% | 0.77 |
+| SPEED+ sunlamp (2,791) | 0.52 m, 65.6° | 74% | 43% | 61% | 0.69 |
 
----
+## Smoothing over time
 
-# Final Project Summary
+A constant-velocity Kalman filter for position and a simpler predict-and-correct filter for rotation, both leaning less on untrusted frames. The settings were not tuned.
 
-**Project:** SpacePose-AI
+| Test set | Position median | Rotation median | Rotation mean |
+| --- | --- | --- | --- |
+| ROE1 lightbox | 0.64 → 0.49 m | 34.3 → 35.6° | 60.7 → 54.9° |
+| ROE2 synthetic | 0.15 → 0.14 m | 8.2 → 8.0° | 13.9 → 12.3° |
+| ROE2 lightbox | 0.46 → 0.47 m | 28.8 → 30.9° | 47.4 → 43.8° |
 
-**Task:** Single-image 6-DoF object pose estimation
+The result is mixed: mean rotation error falls, but the median rotation error gets slightly worse on camera images.
 
-**Backbone:** ResNet-18
+## Demo model
 
-**Pose Output:**
+The website and the ROS 2 demo use one exported ONNX file that returns the pose and the warning score. Its altered copies and dropout masks are fixed, so its numbers differ slightly from the tables above: AUROC 0.92 on ROE2 synthetic and 0.77 on ROE2 lightbox.
 
-```text
-Translation → X, Y, Z
-Rotation    → Quaternion
-             → Euler angles
-```
+## Time per image (MacBook Air CPU)
 
-**Domains:**
+Pose estimate: 7 ms. Altered copies add about 61 ms, and dropout about 1 ms.
 
-```text
-ROE1 Synthetic
-ROE2 Synthetic
-ROE1 Lightbox
-ROE2 Lightbox
-```
+## Limitations
 
-**Dataset Size:**
+- On ROE2 lightbox, 35% of the trusted estimates are still wrong. Under sunlamp lighting it is 61%.
+- One training run with one random seed. Neighbouring frames are very similar, so small differences between signals may not mean anything.
+- The decision to train on all images was made after seeing SHIRT lightbox results, so those are not a completely untouched test.
+- Only one satellite. These signals are established ideas, and no novelty is claimed.
 
-```text
-9,484 images
-```
+## What went wrong on the way
 
-**Training:**
+- The first version of this repository tested on images it had trained on. Those scores were discarded.
+- Training on ROE1 alone gave median rotation errors above 120° on ROE2, most likely because ROE1 shows far fewer orientations. ROE2 views were a median of 89.9° from the nearest ROE1 view (89% more than 30° away), against 3.7° (0%) for the SPEED+ training images.
 
-```text
-20 epochs
-```
+## Run it
 
-**Validation:**
+Put the `shirtv1` folder next to the project folder.
 
-```text
-2,371 samples
 ```
-
-**Qualitative Visualization:**
-
-```text
-48 images
+pip install -r requirements.txt
+python scripts/train_speedplus.py --speedplus /path/to/speedplusv2 --train-images 0
+python scripts/trust_signals.py --speedplus /path/to/speedplusv2
+python scripts/export_demo.py --speedplus /path/to/speedplusv2
+python scripts/harsh_light_test.py --speedplus /path/to/speedplusv2
+python scripts/kalman_filter.py
+python scripts/coverage_check.py /path/to/speedplusv2
 ```
 
-**Inference:**
+Website, after the export:
 
-```text
-Single-image inference available
 ```
-
-**Demo:**
-
-```text
-End-to-end demo available
+python -m http.server 8000 -d web
 ```
 
-**Final Check:**
+ROS 2, after the export and with `onnxruntime`, `pillow` and `numpy` installed:
 
-```text
-53/53 PASSED
-0 FAILED
-0 WARNINGS
 ```
-
-**Status:**
-
-```text
-READY TO FREEZE
+source /opt/ros/*/setup.bash
+python3 ros2_demo/demo_nodes.py
 ```
-
----
 
-## Conclusion
+## Licence
 
-SpacePose-AI successfully implements a complete deep-learning pipeline for multi-domain 6-DoF pose estimation. The final system integrates dataset preparation, domain-combined training, pose prediction, checkpointing, evaluation, domain-wise analysis, qualitative visualization, single-image inference, and an end-to-end demonstration.
+The code is under the MIT licence. SPEED+ and SHIRT are under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/), so use the trained model and anything made from the data for non-commercial purposes only.
 
-The final project has been automatically validated using a dedicated integrity-checking system, with **53 out of 53 checks passing and zero failures or warnings**.
+## Acknowledgement
 
-The resulting repository therefore provides not only the trained pose-estimation model but also the supporting code and artifacts required to reproduce, evaluate, visualize, and demonstrate the complete system.
+Parts of the code and this text were written with AI assistance (Claude).
