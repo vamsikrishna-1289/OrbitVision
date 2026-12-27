@@ -3,7 +3,8 @@
 #
 #     bash ros2_demo/run.sh
 #
-# The first run installs what is missing and downloads the model from the live demo.
+# The first run installs what is missing (ROS 2 too, after asking) and downloads
+# the model from the live demo.
 # Extra words are passed to ROS, for example:  --ros-args -p period:=1.0
 set -eo pipefail
 
@@ -12,17 +13,73 @@ WEB="$HERE/../web"
 RVIZ="$HERE/demo.rviz"
 SITE="${SITE:-https://spacepose-demo.vercel.app}"
 VENV="${VENV:-$HOME/posevenv}"
+ROS_ROOT="${ROS_ROOT:-/opt/ros}"
+OS_RELEASE="${OS_RELEASE:-/etc/os-release}"
 say() { printf '\n== %s\n' "$*"; }
 fail() { printf '\nStopped: %s\n' "$*" >&2; exit 1; }
 
+# A virtual machine that was paused can wake up with an old clock. Updates and
+# downloads are then refused, so compare it with a web server and correct it.
+fix_clock() {
+    local now
+    now="$(/usr/bin/env python3 - <<'CLOCK' 2>/dev/null
+import email.utils, time, urllib.error, urllib.request
+for url in ("http://archive.ubuntu.com", "http://security.ubuntu.com", "http://github.com"):
+    try:
+        headers = urllib.request.urlopen(url, timeout=15).headers
+    except urllib.error.HTTPError as error:
+        headers = error.headers
+    except Exception:
+        continue
+    if headers.get("Date"):
+        real = email.utils.parsedate_to_datetime(headers["Date"]).timestamp()
+        if abs(time.time() - real) > 300:
+            print(int(real))
+        break
+CLOCK
+)" || return 0
+    [ -n "$now" ] || return 0
+    echo "The clock here is wrong. Setting it (your password may be asked)."
+    sudo /usr/bin/env python3 -c 'import sys, time; time.clock_settime(time.CLOCK_REALTIME, float(sys.argv[1]))' "$now"
+    echo "The time is now: $(date)"
+}
+
+install_ros() {
+    local codename distro answer version
+    codename="$(. "$OS_RELEASE" && echo "${UBUNTU_CODENAME:-$VERSION_CODENAME}")"
+    case "$codename" in
+        resolute) distro=lyrical ;;
+        noble) distro=jazzy ;;
+        jammy) distro=humble ;;
+        *) fail "ROS 2 is not installed, and I only know how to install it on Ubuntu 22.04, 24.04 or 26.04." ;;
+    esac
+    echo "ROS 2 is not installed. I can install ROS 2 $distro (only what this demo needs)."
+    echo "This also updates your other Ubuntu packages, as the ROS instructions ask."
+    read -r -p "Install it now? (y/n): " answer
+    case "$answer" in y*|Y*) ;; *) fail "nothing was installed." ;; esac
+    command -v git >/dev/null || { sudo apt-get update && sudo apt-get install -y git; }
+    sudo apt-get update
+    sudo apt-get install -y software-properties-common curl
+    sudo add-apt-repository -y universe
+    version="$(git ls-remote --tags --refs https://github.com/ros-infrastructure/ros-apt-source | awk -F/ '{print $NF}' | sort -V | tail -n 1)"
+    [ -n "$version" ] || fail "could not reach GitHub to get the ROS download address."
+    curl -fL -o /tmp/ros2-apt-source.deb "https://github.com/ros-infrastructure/ros-apt-source/releases/download/$version/ros2-apt-source_$version.${codename}_all.deb"
+    sudo dpkg -i /tmp/ros2-apt-source.deb
+    sudo apt-get update
+    sudo apt-get upgrade -y
+    sudo apt-get install -y "ros-$distro-ros-base" "ros-$distro-rviz2" "ros-$distro-rqt-graph" python3-venv
+}
+
 say "1/4 Finding ROS 2"
-PY="$(command -v python3)"
+fix_clock
 if ! command -v ros2 >/dev/null; then
-    setup="$(ls /opt/ros/*/setup.bash 2>/dev/null | tail -n 1)" || true
-    [ -n "$setup" ] || fail "ROS 2 is not installed here (nothing in /opt/ros). Are you in the Ubuntu window?"
+    ls "$ROS_ROOT"/*/setup.bash >/dev/null 2>&1 || install_ros
+    setup="$(ls "$ROS_ROOT"/*/setup.bash 2>/dev/null | tail -n 1)" || true
+    [ -n "$setup" ] || fail "ROS 2 did not install. Send me the lines above."
     set +e; source "$setup"; set -e
 fi
-if [ -d /opt/ros ]; then PY=/usr/bin/python3; fi   # the Python that ROS was built with
+PY="$(command -v python3)"
+if [ -d "$ROS_ROOT" ]; then PY=/usr/bin/python3; fi   # the Python that ROS was built with
 echo "ROS 2 $ROS_DISTRO"
 
 say "2/4 Installing what is missing (the first time takes a few minutes)"
