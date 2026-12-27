@@ -11,3 +11,5 @@ web/config.json
 .vercel/
 .DS_Store
 __pycache__/
+ros2_demo/demo.rviz
+ros2_demo/rviz.log

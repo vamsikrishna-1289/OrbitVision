@@ -149,11 +149,13 @@ class TrustCheck(Node):
         label.pose.orientation.w = 1.0
         label.scale.z = 0.35
         label.color.r, label.color.g, label.color.a = (0.1 if trusted else 1.0), (1.0 if trusted else 0.1), 1.0
-        label.text = f"{'TRUSTED' if trusted else 'NOT TRUSTED'}  {note}"
+        verdict = "TRUSTED" if trusted else "NOT TRUSTED"
+        # RViz draws very wide spaces, so the label uses two lines and no spaces
+        label.text = verdict.replace(" ", "-") + (f"\n{note.replace(' ', '-')}" if note else "")
         markers.append(label)
         self.markers.publish(MarkerArray(markers=markers))
         self.get_logger().info(
-            f"Frame {self.count} | distance {math.hypot(*t):.1f} m | {label.text}")
+            f"Frame {self.count} | distance {math.hypot(*t):.1f} m | {verdict}  {note}")
 
 
 def main():

@@ -145,11 +145,11 @@ Website, after the export:
 python -m http.server 8000 -d web
 ```
 
-ROS 2, after the export and with `onnxruntime`, `pillow` and `numpy` installed:
+ROS 2 on Ubuntu, in one command. It installs what is missing, downloads the model and sample frames from the live demo, and opens RViz:
 
 ```
-source /opt/ros/*/setup.bash
-python3 ros2_demo/demo_nodes.py
+git clone https://github.com/vamsikrishna-1289/OrbitVision
+bash OrbitVision/ros2_demo/run.sh
 ```
 
 ## Licence
